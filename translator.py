@@ -80,6 +80,14 @@ async def translate_episodes_with_api(client: httpx.AsyncClient, episodes: list[
     return episodes
 
 
+def top_posters_url(key: str, imdb_id: str, language: str, fallback: str | None) -> str:
+    url = f"https://api.top-posters.com/{key}/imdb/poster-default/{imdb_id}.jpg?lang={language}"
+    # Without fallback_url a missing poster or a rate limit returns a JSON error instead of an image
+    if fallback:
+        url += f"&fallback_url={urllib.parse.quote(fallback, safe='')}"
+    return url
+
+
 def translate_catalog(original: dict, tmdb_meta: dict, top_stream_poster, toast_ratings, rpdb, rpdb_key, top_stream_key, language: str) -> dict:
     new_catalog = original
 
@@ -103,7 +111,7 @@ def translate_catalog(original: dict, tmdb_meta: dict, top_stream_poster, toast_
                             item['poster'] = f"https://api.ratingposterdb.com/{rpdb_key}/imdb/poster-default/{tmdb_meta[i]['imdb_id']}.jpg?lang={language.split('-')[0]}"
                 elif top_stream_poster == '1':
                     if 'tt' in tmdb_meta[i].get('imdb_id', ''):
-                        item['poster'] = f"https://api.top-streaming.stream/{top_stream_key}/imdb/poster-default/{tmdb_meta[i]['imdb_id']}.jpg?lang={language}"
+                        item['poster'] = top_posters_url(top_stream_key, tmdb_meta[i]['imdb_id'], language, item.get('poster'))
 
             else:
                 try: item['name'] = detail['title'] if type == 'movie' else detail['name']
@@ -124,7 +132,8 @@ def translate_catalog(original: dict, tmdb_meta: dict, top_stream_poster, toast_
                         else:
                             item['poster'] = f"https://api.ratingposterdb.com/{rpdb_key}/imdb/poster-default/{tmdb_meta[i]['imdb_id']}.jpg?lang={language.split('-')[0]}"
                     elif top_stream_poster == '1':
-                        item['poster'] = f"https://api.top-streaming.stream/{top_stream_key}/imdb/poster-default/{tmdb_meta[i]['imdb_id']}.jpg?lang={language}"
+                        fallback = tmdb.TMDB_POSTER_URL + detail['poster_path'] if detail.get('poster_path') else item.get('poster')
+                        item['poster'] = top_posters_url(top_stream_key, tmdb_meta[i]['imdb_id'], language, fallback)
                     else:
                         item['poster'] = tmdb.TMDB_POSTER_URL + detail['poster_path']
                 except Exception as e: 
